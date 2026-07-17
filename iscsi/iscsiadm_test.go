@@ -152,8 +152,8 @@ func TestDiscoverydbExistingRecordContinuesDiscovery(t *testing.T) {
 	if err := Discoverydb("192.0.2.10:3260", "default", Secrets{}, false); err != nil {
 		t.Fatalf("Discoverydb() with existing record returned error: %v", err)
 	}
-	if calls != 3 {
-		t.Fatalf("expected new, show, and discover calls; got %d", calls)
+	if calls != 2 {
+		t.Fatalf("expected new and discover calls; got %d", calls)
 	}
 }
 

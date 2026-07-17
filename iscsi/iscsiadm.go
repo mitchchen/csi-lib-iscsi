@@ -88,15 +88,16 @@ func CreateDBEntry(tgtIQN, portal, iFace string, discoverySecrets, sessionSecret
 func Discoverydb(tp, iface string, discoverySecrets Secrets, chapDiscovery bool) error {
 	klog.V(2).Infof("Begin Discoverydb...")
 	baseArgs := []string{"-m", "discoverydb", "-t", "sendtargets", "-p", tp, "-I", iface}
-	out, err := iscsiCmd(append(baseArgs, []string{"-o", "new"}...)...)
+	_, err := iscsiCmd(append(baseArgs, []string{"-o", "new"}...)...)
 	created := err == nil
 	if err != nil {
-		// iscsiadm returns an error when the sendtargets discovery record already
-		// exists. Treat that state as idempotent only after proving the record can
-		// be read; discovery and login must still run below.
-		if _, showErr := iscsiCmd(append(baseArgs, []string{"-o", "show"}...)...); showErr != nil {
-			return fmt.Errorf("failed to create or read discoverydb entry, output: %v, err: %v", out, err)
-		}
+		// `iscsiadm discoverydb -o new` is non-idempotent.  It returns exit 6
+		// for an existing record, but that record is a valid prerequisite for the
+		// discover/login sequence below.  Do not make staging depend on a second
+		// `show` call: host wrappers can reject it despite allowing discovery.
+		// The authoritative operation is `--discover`, whose failure remains
+		// reported below.
+		klog.V(2).Infof("Discovery database entry already exists or could not be created; continuing with sendtargets discovery: %v", err)
 	}
 
 	if chapDiscovery {
