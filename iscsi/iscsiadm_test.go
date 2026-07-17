@@ -2,7 +2,9 @@ package iscsi
 
 import (
 	"os/exec"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/prashantv/gostub"
 	"github.com/stretchr/testify/assert"
@@ -134,6 +136,24 @@ iscsiadm: Could not perform SendTargets discovery.\n`,
 				return
 			}
 		})
+	}
+}
+
+func TestDiscoverydbExistingRecordContinuesDiscovery(t *testing.T) {
+	calls := 0
+	defer gostub.Stub(&execWithTimeout, func(_ string, args []string, _ time.Duration) ([]byte, error) {
+		calls++
+		if strings.Contains(strings.Join(args, " "), "-o new") {
+			return []byte("record exists"), exec.Command("exit", "6").Run()
+		}
+		return []byte("192.0.2.10:3260,1 iqn.test\n"), nil
+	}).Reset()
+
+	if err := Discoverydb("192.0.2.10:3260", "default", Secrets{}, false); err != nil {
+		t.Fatalf("Discoverydb() with existing record returned error: %v", err)
+	}
+	if calls != 3 {
+		t.Fatalf("expected new, show, and discover calls; got %d", calls)
 	}
 }
 
