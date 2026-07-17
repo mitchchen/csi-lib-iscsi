@@ -25,7 +25,7 @@ type Secrets struct {
 func iscsiCmd(args ...string) (string, error) {
 	stdout, err := execWithTimeout("iscsiadm", args, time.Second*3)
 
-	klog.V(2).Infof("Run iscsiadm command: %s", strings.Join(append([]string{"iscsiadm"}, args...), " "))  // nolint
+	klog.V(2).Infof("Run iscsiadm command: %s", strings.Join(append([]string{"iscsiadm"}, args...), " ")) // nolint
 	iscsiadmDebug(string(stdout), err)
 
 	return string(stdout), err
@@ -89,8 +89,14 @@ func Discoverydb(tp, iface string, discoverySecrets Secrets, chapDiscovery bool)
 	klog.V(2).Infof("Begin Discoverydb...")
 	baseArgs := []string{"-m", "discoverydb", "-t", "sendtargets", "-p", tp, "-I", iface}
 	out, err := iscsiCmd(append(baseArgs, []string{"-o", "new"}...)...)
+	created := err == nil
 	if err != nil {
-		return fmt.Errorf("failed to create new entry of target in discoverydb, output: %v, err: %v", out, err)
+		// iscsiadm returns an error when the sendtargets discovery record already
+		// exists. Treat that state as idempotent only after proving the record can
+		// be read; discovery and login must still run below.
+		if _, showErr := iscsiCmd(append(baseArgs, []string{"-o", "show"}...)...); showErr != nil {
+			return fmt.Errorf("failed to create or read discoverydb entry, output: %v, err: %v", out, err)
+		}
 	}
 
 	if chapDiscovery {
@@ -101,8 +107,10 @@ func Discoverydb(tp, iface string, discoverySecrets Secrets, chapDiscovery bool)
 
 	_, err = iscsiCmd(append(baseArgs, []string{"--discover"}...)...)
 	if err != nil {
-		// delete the discoverydb record
-		_, _ = iscsiCmd(append(baseArgs, []string{"-o", "delete"}...)...)
+		// Delete only a record created by this call; preserve an existing host record.
+		if created {
+			_, _ = iscsiCmd(append(baseArgs, []string{"-o", "delete"}...)...)
+		}
 		return fmt.Errorf("failed to sendtargets to portal %s, err: %v", tp, err)
 	}
 	return nil
